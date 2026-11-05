@@ -7,6 +7,16 @@ detected, the volume is muted. By default only the left hand controls volume:
 move it up or down to change it. Set `volume.source` to `right`, `auto` or
 `both` if you want a different hand to control it.
 
+You play it in the air: there is nothing to touch and no strings, keys or
+buttons — only the space between your hands and the camera. Move one hand to
+shape the pitch and the other to open or close the volume, and the instrument
+answers with a continuous tone that follows your body. The original theremin
+replaced the string with an electromagnetic field; here that invisible field is
+reconstructed from a single camera image by a neural network, so the music is
+the audible trace of a machine trying to read a gesture. It can be played
+alone, as a solo instrument, or watched as a small performance in which the
+performer's body is the score.
+
 ## How it works
 
 The theremin reads frames from a webcam, tracks the hands with MediaPipe and turns
@@ -200,13 +210,13 @@ Calibration is **only required for `pitch.mode: "pinhole"`**. It is not used by
 See [cameraCalibration/README.md](cameraCalibration/README.md) for how to use
 the calibration app and what reprojection error to expect.
 
-> **Nota:** una sola cámara no puede medir profundidad absoluta por sí sola. El
-> backend `pinhole` usa la distancia focal calibrada y asume un ancho de mano
-> canónico (`hand_real_width = 18 cm`) para fijar la escala:
-> `D = f * W_real / W_imagen`. Por eso la profundidad es métrica solo si tu mano
-> mide aproximadamente eso; si el tamaño aparente cambia por otra razón, la
-> estimación también cambia. `depth_anything` no usa calibración ni escala métrica:
-> devuelve profundidad relativa normalizada por frame.
+> **Note:** a single camera cannot measure absolute depth on its own. The
+> `pinhole` backend uses the calibrated focal length and assumes a canonical
+> hand width (`hand_real_width = 18 cm`) to fix the scale:
+> `D = f * W_real / W_image`. Depth is therefore metric only if your hand is
+> approximately that wide; if the apparent size changes for any other reason,
+> the estimate changes too. `depth_anything` uses neither calibration nor a
+> metric scale: it returns relative depth normalised per frame.
 
 ## Tests
 
