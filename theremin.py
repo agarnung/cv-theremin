@@ -94,6 +94,9 @@ class Theremin:
                 half_precision=depth.get("half_precision", True),
                 inference_ttl=depth.get("inference_ttl", 2.0),
                 patch_scale=depth.get("patch_scale", 0.25),
+                min_interval=depth.get("min_interval", 0.1),
+                depth_min=depth.get("depth_min"),
+                depth_max=depth.get("depth_max"),
             )
         return DepthTheremin(
             min_frequency=min_frequency,
@@ -124,6 +127,14 @@ class Theremin:
 
         min_frequency = float(pitch.get("min_frequency", 200))
         max_frequency = float(pitch.get("max_frequency", 600))
+        pitch_quantize = bool(pitch.get("quantize", False))
+        pitch_scale = str(pitch.get("scale", "chromatic")).lower()
+        if pitch_scale not in ("chromatic", "major", "minor"):
+            raise ValueError(
+                f"Unknown pitch.scale {pitch_scale!r}; "
+                "use chromatic, major or minor."
+            )
+        pitch_notes = [float(n) for n in (pitch.get("notes") or [])]
         volume = Theremin._section(cfg, "volume")
         volume_source = str(volume.get("source", "left"))
         if volume_source not in ("both", "auto", "left", "right"):
@@ -135,6 +146,21 @@ class Theremin:
         volume_min = float(volume.get("min", 0.0))
         volume_max = float(volume.get("max", 1.0))
         volume_gamma = float(volume.get("gamma", 1.0))
+        volume_input_min = float(volume.get("input_min", 0.0))
+        volume_input_max = float(volume.get("input_max", 1.0))
+        fuzzy = Theremin._section(cfg, "fuzzy")
+        fuzzy_min_openness = float(fuzzy.get("min_openness", 20))
+        fuzzy_max_openness = float(fuzzy.get("max_openness", 100))
+        fuzzy_min_proximity = float(fuzzy.get("min_proximity", 1))
+        fuzzy_max_proximity = float(fuzzy.get("max_proximity", 25))
+        fuzzy_min_distance = float(fuzzy.get("min_distance", 30))
+        fuzzy_max_distance = float(fuzzy.get("max_distance", 250))
+        self.fuzzy_min_openness = fuzzy_min_openness
+        self.fuzzy_max_openness = fuzzy_max_openness
+        self.fuzzy_min_proximity = fuzzy_min_proximity
+        self.fuzzy_max_proximity = fuzzy_max_proximity
+        self.fuzzy_min_distance = fuzzy_min_distance
+        self.fuzzy_max_distance = fuzzy_max_distance
         camera = Theremin._section(cfg, "camera")
         mirror = bool(camera.get("mirror", False))
         hand = Theremin._section(cfg, "hand_tracking")
@@ -165,9 +191,32 @@ class Theremin:
                 channels=audio.get("channels", 2),
                 buffer_size=audio.get("buffer_size", 256),
                 duplex=audio.get("duplex", 0),
+                backend=audio.get("backend", "pyo"),
+                timbre=audio.get("timbre", "theremin"),
+                harmonics=audio.get("harmonics"),
+                vibrato_hz=audio.get("vibrato_hz", 5.2),
+                vibrato_depth=audio.get("vibrato_depth"),
+                noise=audio.get("noise"),
+                glide=audio.get("glide", 0.08),
+                attack=audio.get("attack", 0.02),
+                release=audio.get("release", 0.15),
+                floor=audio.get("floor", 0.0),
+                echo=audio.get("echo", True),
+                echo_delays_ms=audio.get("echo_delays_ms", (17, 29, 41)),
+                echo_gains=audio.get("echo_gains", (0.18, 0.13, 0.09)),
             )
             self.camera = self._make_camera(cfg)
             self.hd = self._make_hand_detector(cfg)
+            # Warm up MediaPipe before the CUDA/torch depth model loads. Its EGL
+            # context must exist first or hands.process() can block forever.
+            try:
+                self.hd.findHands(
+                    np.zeros((360, 640, 3), dtype=np.uint8),
+                    draw=False,
+                    flipType=False,
+                )
+            except Exception:
+                pass
         else:
             if Theremin._section(cfg, "camera") != Theremin._section(old, "camera"):
                 camera = self._make_camera(cfg)
@@ -181,6 +230,9 @@ class Theremin:
 
         self.min_frequency = min_frequency
         self.max_frequency = max_frequency
+        self.pitch_quantize = pitch_quantize
+        self.pitch_scale = pitch_scale
+        self.pitch_notes = pitch_notes
 
         old_pitch = Theremin._section(old, "pitch")
         old_mode = old_pitch.get("mode")
@@ -210,6 +262,9 @@ class Theremin:
                 max_frequency=max_frequency,
                 inference_ttl=depth.get("inference_ttl", 2.0),
                 patch_scale=depth.get("patch_scale", 0.25),
+                min_interval=depth.get("min_interval", 0.1),
+                depth_min=depth.get("depth_min"),
+                depth_max=depth.get("depth_max"),
             )
 
         if use_fuzzy and (
@@ -230,6 +285,14 @@ class Theremin:
         self.volume_min = volume_min
         self.volume_max = volume_max
         self.volume_gamma = volume_gamma
+        self.volume_input_min = volume_input_min
+        self.volume_input_max = volume_input_max
+        self.fuzzy_min_openness = fuzzy_min_openness
+        self.fuzzy_max_openness = fuzzy_max_openness
+        self.fuzzy_min_proximity = fuzzy_min_proximity
+        self.fuzzy_max_proximity = fuzzy_max_proximity
+        self.fuzzy_min_distance = fuzzy_min_distance
+        self.fuzzy_max_distance = fuzzy_max_distance
         self.display_mode = display_mode
         self.draw_overlay = draw_overlay
         debug = Theremin._section(cfg, "debug")
@@ -284,13 +347,13 @@ class Theremin:
             variable['high'] = fuzz.gaussmf(variable.universe, center_high, sigma)
 
     def initialize_production_rules(self):
-        # Heuristic ranges
-        self.min_openness = 20 
-        self.max_openness = 100 
-        self.min_proximity = 1 
-        self.max_proximity = 25  
-        self.min_distance = 30  
-        self.max_distance = 250  
+        # Ranges calibrated from the recorded movement video
+        self.min_openness = self.fuzzy_min_openness
+        self.max_openness = self.fuzzy_max_openness
+        self.min_proximity = self.fuzzy_min_proximity
+        self.max_proximity = self.fuzzy_max_proximity
+        self.min_distance = self.fuzzy_min_distance
+        self.max_distance = self.fuzzy_max_distance
         openness_range = (self.min_openness, self.max_openness)    
         proximity_range = (self.min_proximity, self.max_proximity)     
         distance_range = (self.min_distance, self.max_distance)    
@@ -376,12 +439,12 @@ class Theremin:
         # Normalize the area and geom_mean to a range that fits the theremin frequency (100-800 Hz)
         max_area = 0.25 * height * width          # heuristic maximum possible area for normalization
         area_normalized = min(area / max_area, 1) # normalize to [0, 1]
-        frequency_from_area = self.min_frequency + area_normalized * self.max_frequency # map area to the frequency range
+        frequency_from_area = self.min_frequency + area_normalized * (self.max_frequency - self.min_frequency)
         
         # Normalizing hand spread (geom_mean) to influence frequency
         max_geom_mean = 150                                      # heuristic max value for hand spread
         geom_mean_normalized = min(geom_mean / max_geom_mean, 1) # normalize to [0, 1]
-        frequency_from_geom = self.min_frequency + geom_mean_normalized * self.max_frequency  # map spread to the frequency range
+        frequency_from_geom = self.min_frequency + geom_mean_normalized * (self.max_frequency - self.min_frequency)
 
         # Combine both factors for final frequency
         new_frequency = 0.75 * frequency_from_area + 0.25 * frequency_from_geom 
@@ -432,10 +495,42 @@ class Theremin:
             new_frequency = 0
         return new_frequency
 
+    def _scale_notes(self):
+        if self.pitch_notes:
+            return sorted(self.pitch_notes)
+        intervals = {
+            "chromatic": tuple(range(12)),
+            "major": (0, 2, 4, 5, 7, 9, 11),
+            "minor": (0, 2, 3, 5, 7, 8, 10),
+        }[self.pitch_scale]
+        notes = []
+        base = self.min_frequency
+        for octave in range(11):
+            for interval in intervals:
+                note = base * (2.0 ** ((octave * 12 + interval) / 12.0))
+                if note > self.max_frequency * 1.0001:
+                    return notes
+                if note >= self.min_frequency * 0.9999:
+                    notes.append(note)
+        return notes
+
+    def _quantize_frequency(self, frequency):
+        if not self.pitch_quantize:
+            return frequency
+        notes = self._scale_notes()
+        if not notes:
+            return frequency
+        target = np.log(max(float(frequency), 1e-6))
+        return min(notes, key=lambda note: abs(np.log(note) - target))
+
     def compute_volume(self, height, hand) -> float:
         lm_list = hand.get("lmList")
         y = lm_list[0][1] if lm_list else hand["center"][1]
-        return min(max((height - y) / height, 0.0), 1.0)
+        value = min(max((height - y) / height, 0.0), 1.0)
+        span = self.volume_input_max - self.volume_input_min
+        if span > 1e-6:
+            value = min(max((value - self.volume_input_min) / span, 0.0), 1.0)
+        return value
 
     def _select_volume_hands(self, right_hand, left_hand):
         if self.volume_source == "left":
@@ -529,6 +624,7 @@ class Theremin:
                             if new_frequency is not None:
                                 if self.use_filter:
                                     new_frequency = self.frequency_filter.filter(new_frequency, dt)
+                                new_frequency = self._quantize_frequency(new_frequency)
                                 self.audio.update_frequency(new_frequency)
                                 if self.depth_backend == "depth_anything":
                                     print(f"Depth value: {depth:.2f}, Frequency: {new_frequency:.2f} Hz", end=" ")
@@ -543,6 +639,7 @@ class Theremin:
                                 new_frequency = self.compute_tone_fuzzy(width, height, right_hand)
                             if self.use_filter:
                                 new_frequency = self.frequency_filter.filter(new_frequency, dt)
+                            new_frequency = self._quantize_frequency(new_frequency)
                             self.audio.update_frequency(new_frequency)
                             print(f"Frequency: {new_frequency:.2f}", end=" ")
                     else:

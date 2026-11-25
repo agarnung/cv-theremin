@@ -112,13 +112,26 @@ camera:
   mirror: true             # mirror the preview; if false, set flip_type to true
 
 audio:
-  output_device: null      # null = auto; or an index from pyo.pa_list_devices()
+  backend: "aplay"         # aplay = altavoz interno via PipeWire/ALSA; pyo = PortAudio
+  output_device: "default" # aplay: default/pipewire/hw:1,0; pyo: index or null
   sample_rate: 48000
   channels: 2
   buffer_size: 256
   duplex: 0
   initial_frequency: 440
   initial_volume: 0.0
+  timbre: "theremin"       # sine | theremin | breathy | organ
+  harmonics: []            # 2nd, 3rd... gain; empty = use the timbre preset
+  vibrato_hz: 5.2
+  vibrato_depth: null      # null = use the timbre preset
+  noise: null              # null = use the timbre preset; 0 = no breath
+  glide: 0.08              # portamento in seconds; 0 = instant
+  attack: 0.02             # amplitude attack in seconds
+  release: 0.15            # amplitude release in seconds
+  floor: 0.0               # minimum amplitude; 0.55 = continuous theremin
+  echo: true               # short theremin echo
+  echo_delays_ms: [17, 29, 41]
+  echo_gains: [0.18, 0.13, 0.09]
 
 pitch:
   mode: "depth_anything"   # naive | fuzzy | pinhole | depth_anything
@@ -181,13 +194,27 @@ What is applied live:
 - `reload.enabled` and `reload.check_interval`.
 - All `debug` settings, including the SVG HUD.
 
-`audio` settings are only read at startup. With `output_device: null`, pyo uses the
-default output if it has enough channels; otherwise it picks the first non-HDMI
-output with the requested channels. To list devices and choose one manually:
+`audio` settings are only read at startup. The default `backend: "aplay"`
+streams raw PCM to `aplay -D default`, which reaches the internal speakers
+through PipeWire/ALSA. The `pyo` backend uses PortAudio and can only see hardware
+devices: with `output_device: null` it uses the default output if it has enough
+channels, otherwise the first non-HDMI output. To list pyo devices:
 
 ```bash
 python3 -c "import pyo; pyo.pa_list_devices()"
 ```
+
+The sound itself is configured with `timbre`, `harmonics`, `vibrato_hz`,
+`vibrato_depth`, `noise`, `glide`, `attack`, `release`, `floor` and `echo`.
+`timbre` picks a preset (`sine`, `theremin`, `breathy`, `organ`); explicit
+`harmonics`, `vibrato_depth` and `noise` override the preset. `glide` adds
+portamento, `attack`/`release` shape the envelope and `floor` keeps a minimum
+amplitude. `echo` adds the short theremin echo. All of these are only read at
+startup.
+
+If you use `backend: "pyo"`, `output_device: 6` is usually an HDMI output on
+this laptop, not the speaker. Use headphones in the jack (`4`/`10`) or switch back
+to `backend: "aplay"` with `output_device: "default"`.
 
 ALSA `pcm_dsnoop`/`pipewire` warnings on startup are normal on PipeWire systems.
 On Fedora, installing `pipewire-alsa` removes most of them.

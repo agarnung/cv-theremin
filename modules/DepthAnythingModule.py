@@ -133,11 +133,17 @@ class DepthAnythingTheremin:
         half_precision: bool = True,
         inference_ttl: float = 2.0,
         patch_scale: float = 0.25,
+        min_interval: float = 0.1,
+        depth_min: float | None = None,
+        depth_max: float | None = None,
     ):
         self.min_frequency = float(min_frequency)
         self.max_frequency = float(max_frequency)
         self.inference_ttl = float(inference_ttl)
         self.patch_scale = float(patch_scale)
+        self.min_interval = float(min_interval)
+        self.depth_min = None if depth_min is None else float(depth_min)
+        self.depth_max = None if depth_max is None else float(depth_max)
 
         self.estimator = DepthAnythingEstimator(
             model=model,
@@ -175,8 +181,11 @@ class DepthAnythingTheremin:
             self._worker = None
 
     def submit(self, frame: np.ndarray) -> None:
+        now = time.monotonic()
         with self._lock:
             if self._busy:
+                return
+            if self._depth is not None and now - self._depth_time < self.min_interval:
                 return
             self._busy = True
             self._job = frame.copy()
@@ -232,6 +241,9 @@ class DepthAnythingTheremin:
         max_frequency=None,
         inference_ttl=None,
         patch_scale=None,
+        min_interval=None,
+        depth_min=None,
+        depth_max=None,
         **kwargs,
     ):
         """Apply tuning changes without reloading the depth model."""
@@ -243,6 +255,12 @@ class DepthAnythingTheremin:
             self.inference_ttl = float(inference_ttl)
         if patch_scale is not None:
             self.patch_scale = float(patch_scale)
+        if min_interval is not None:
+            self.min_interval = float(min_interval)
+        if depth_min is not None:
+            self.depth_min = float(depth_min)
+        if depth_max is not None:
+            self.depth_max = float(depth_max)
 
     def compute_depth_value(self, hand_bbox, hand_center=None):
         """Return the hand depth normalised to 0 (far) - 1 (near), or ``None``."""
@@ -258,7 +276,8 @@ class DepthAnythingTheremin:
 
         radius = int(max(4, min(bw, bh) * self.patch_scale))
         hand_depth = self._patch_median(depth, cx, cy, radius)
-        d_min, d_max = float(depth.min()), float(depth.max())
+        d_min = self.depth_min if self.depth_min is not None else float(depth.min())
+        d_max = self.depth_max if self.depth_max is not None else float(depth.max())
         if not np.isfinite(hand_depth) or d_max - d_min <= 1e-6:
             return None
         value = (hand_depth - d_min) / (d_max - d_min)

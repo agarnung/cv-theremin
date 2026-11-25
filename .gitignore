@@ -6,3 +6,9 @@ __pycache__/
 # Virtual environments
 .venv/
 venv/
+
+# theremin studio media (local, not committed)
+assets/studio/media/
+assets/studio/finales/
+assets/studio/pruebas_notas/
+assets/studio/versions/
