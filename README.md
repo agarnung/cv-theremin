@@ -4,7 +4,7 @@ A hand-tracking, camera-based digital theremin.
 
 ![cv-theremin](assets/screenshot.png)
 
-[Watch the 16-second demo](assets/demo.mp4) · [Listen to the theremin](assets/audio/theremin-demo.mp3)
+[Watch the 16-second demo](assets/demo.mp4)
 
 The right hand controls pitch and the left hand controls volume. If no hands are
 detected, the volume is muted. By default only the left hand controls volume:
