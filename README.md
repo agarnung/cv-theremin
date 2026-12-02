@@ -64,6 +64,18 @@ when the hand moves quickly. This reduces jitter without adding noticeable lag
 Depth Anything is strongly recommended with a CUDA-capable GPU. On CPU it still
 works, but inference is slow.
 
+## Recommended hardware
+
+| Component | Minimum | Recommended | Notes |
+|---|---|---|---|
+| GPU | none (CPU) | NVIDIA with CUDA, ≥ 4 GB VRAM | Depth Anything is the default pitch mode; CPU works but inference is slow |
+| CPU | 2 cores | 4 cores | hand tracking and depth run in background threads; audio needs low latency |
+| RAM | 4 GB | 8 GB | PyTorch + Depth Anything small; ~1-2 GB in use |
+| Disk | 3 GB | 5 GB | Python venv with CUDA torch + Hugging Face model cache |
+| Camera | any webcam, 480×360 @ 30 fps | 720p webcam with manual exposure | index 0 is usually the color camera; index 2 is often IR |
+| Audio | speakers/headphones | low-latency PipeWire/ALSA output | `aplay` by default; `pyo`/PortAudio optional |
+| OS / Python | Linux/macOS/Windows | Linux with PipeWire/ALSA | Python 3.10 or 3.12; MediaPipe 0.10.x has no Python 3.14 support |
+
 ## Setup
 
 Create and activate a virtual environment with Python 3.10 or 3.12:
