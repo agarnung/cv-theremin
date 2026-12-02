@@ -2,6 +2,10 @@
 
 A hand-tracking, camera-based digital theremin.
 
+![cv-theremin](assets/screenshot.png)
+
+[Watch the 16-second demo](assets/demo.mp4) · [Listen to the theremin](assets/audio/theremin-demo.mp3)
+
 The right hand controls pitch and the left hand controls volume. If no hands are
 detected, the volume is muted. By default only the left hand controls volume:
 move it up or down to change it. Set `volume.source` to `right`, `auto` or
@@ -18,6 +22,8 @@ alone, as a solo instrument, or watched as a small performance in which the
 performer's body is the score.
 
 ## How it works
+
+![cv-theremin demo](assets/demo.gif)
 
 The theremin reads frames from a webcam, tracks the hands with MediaPipe and turns
 the right hand's position or depth into a frequency. Pitch is computed with exactly
